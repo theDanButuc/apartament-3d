@@ -74,8 +74,9 @@ const xw=[
  [1540,1097,1540,1395,0.2,[]],
  [1285,1388,1550,1388,0.2,[]],
  [1175,1110,1175,1400,0.12,[]], // camera 2 / camera 1
- [882,1400,1292,1400,0.12,[{s:1040,e:1115,k:'o'},{s:1220,e:1280,k:'o'}]], // coridor: uși camera 2 și camera 1
- [767,1254,882,1405,0.15,[]], // hol / camera 2: ajunge până la colțul dulapului înalt de bucătărie
+ [774,1400,1292,1400,0.12,[{s:1040,e:1115,k:'o'},{s:1220,e:1280,k:'o'}]], // coridor: uși camera 2 și camera 1
+ [974,1141,974,1400,0.1,[{s:1232,e:1308,k:'o'}]], // perete dressing în camera 2, cu ușă la mijloc
+ [767,1254,774,1405,0.15,[]], // hol / camera 2: de la colțul dulapului de bucătărie, paralel cu peretele cu ușa de intrare
  [1292,1380,1292,1700,0.2,[]],
  [925,1502,1292,1502,0.1,[{s:935,e:1005,k:'o'},{s:1100,e:1180,k:'o'}]], // coridor: uși WC și baie
  [925,1490,925,1700,0.15,[]],
@@ -129,8 +130,8 @@ const floor=new THREE.Mesh(new THREE.ShapeGeometry(shape),new THREE.MeshStandard
 floor.rotation.x=-Math.PI/2;floor.receiveShadow=true;root.add(floor);
 const fl=(pts,y=0,mat=floor.material)=>{const s=new THREE.Shape(pts.map(([x,z])=>new THREE.Vector2(x,-z)));const m=new THREE.Mesh(new THREE.ShapeGeometry(s),mat);m.rotation.x=-Math.PI/2;m.position.y=y;m.receiveShadow=true;root.add(m);return m};
 const L2=a=>a.map(([x,y])=>R2G(x,y));
-fl(L2([[664,1315],[767,1254],[882,1400],[1292,1400],[1292,1502],[925,1502],[925,1497],[688,1497]])); // hol + coridor
-fl(L2([[767,1254],[1032,1110],[1175,1110],[1175,1400],[882,1400]])); // camera 2
+fl(L2([[664,1315],[767,1254],[774,1400],[1292,1400],[1292,1502],[925,1502],[925,1497],[688,1497]])); // hol + coridor
+fl(L2([[767,1254],[1032,1110],[1175,1110],[1175,1400],[774,1400]])); // camera 2
 fl(L2([[1175,1110],[1540,1110],[1540,1388],[1285,1388],[1285,1400],[1175,1400]])); // camera 1
 fl(L2([[925,1502],[1012,1502],[1012,1690],[925,1690]])); // WC
 fl(L2([[1012,1502],[1292,1502],[1292,1648],[1012,1648]])); // baie
@@ -165,7 +166,9 @@ function buildWalls(h){
   for(const o of w.op){pc(cur,o.s,0,h);pc(o.s,o.e,o.y1,h);
    if(o.k!=='o'){pc(o.s,o.e,0,o.y0);if(h>o.y0+0.15){const top=Math.min(o.y1,h);pc(o.s,o.e,o.y0,top,glassMat,0.02);pc(o.s,o.s+0.07,o.y0,top,frameMat,0.1);pc(o.e-0.07,o.e,o.y0,top,frameMat,0.1);pc(o.s,o.e,o.y0,o.y0+0.06,frameMat,0.1);if(o.y1<=h)pc(o.s,o.e,o.y1-0.07,o.y1,frameMat,0.1)}}
    cur=o.e}
-  pc(cur,L+w.t/2,0,h)}
+  pc(cur,L+w.t/2,0,h);
+  // stâlpișori la capete ca pereții să se îmbine curat la colțuri
+  const k=Math.max(w.t,0.2);box(k,h,k,wallMat,x1,h/2,z1,ry,walls);box(k,h,k,wallMat,x2,h/2,z2,ry,walls)}
  bx(5.15,5.75,0,Math.min(h,H),0,0.4,wallMat,walls);
  bx(5.6,5.8,0,Math.min(h,H),6.4,7.05,wallMat,walls); // peretele lateral al balconului // stâlp: la 1,40 m după retragerea peretelui
 }
@@ -269,7 +272,7 @@ bx(5.52,5.6,0.15,1.05,5.15,5.75,M(0xf3f3f0,{roughness:.5})); // calorifer pe per
 bx(6.15,6.6,0.02,2.35,4.84,4.92,curtain);bx(0.6,0.98,0.02,2.3,6.3,6.38,curtain);
 
 // etichete
-const labs=[['Living',2.0,0.1,2.8],['Bucătărie',8.9,0.1,3.2],['Balcon',7.8,0.1,5.9],...[['Hol',790,1430],['Camera 2',1030,1270],['Camera 1',1370,1250],['WC',968,1580],['Baie',1150,1560]].map(([t,a,b])=>{const[x,z]=R2G(a,b);return[t,x,0.1,z]})];
+const labs=[['Living',2.0,0.1,2.8],['Bucătărie',8.9,0.1,3.2],['Balcon',7.8,0.1,5.9],...[['Hol',790,1430],['Camera 2',1075,1365],['Dressing',875,1330],['Camera 1',1370,1250],['WC',968,1580],['Baie',1150,1560]].map(([t,a,b])=>{const[x,z]=R2G(a,b);return[t,x,0.1,z]})];
 const lc=document.getElementById('labs');
 const els=labs.map(l=>{const d=document.createElement('div');d.className='lab';d.textContent=l[0];lc.appendChild(d);return d});
 const v=new THREE.Vector3();
