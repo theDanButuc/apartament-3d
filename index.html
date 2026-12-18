@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Living și bucătărie 3D</title>
-<meta name="claude:search" content="Model 3D interactiv al unui spațiu deschis living și bucătărie, construit după planul apartamentului și fotografii. Se poate roti, apropia și vedea din mai multe unghiuri: ansamblu, plan de sus, din living, din bucătărie. Arată ca un mic configurator de interior, cu pereți, ferestre, ușă glisantă spre balcon, insulă de bucătărie și mobilierul existent.">
+<title>Apartament 3D</title>
+<meta name="claude:search" content="Model 3D interactiv al unui apartament cu living și bucătărie open space, hol, două dormitoare, baie, WC și balcon, construit după plan și fotografii. Se poate roti, apropia și vedea din mai multe unghiuri, cu variante de amenajare pentru TV, canapele și paturi. Arată ca un mic configurator de interior sau un plan 3D de amenajare.">
 <meta name="claude:viewport-fit-sides" content="cover">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#e9ecea,#15181a);--ink:light-dark(#1b1d1f,#eceeee);--panel:light-dark(rgba(255,255,255,.9),rgba(30,33,36,.9));--line:light-dark(#d3d7d4,#3a3f43);--acc:#2f6f5e}
@@ -30,7 +30,7 @@ footer span{background:var(--panel);padding:4px 10px;border-radius:8px;display:i
 <div id="msg">Se încarcă modelul 3D…</div>
 <canvas id="c"></canvas>
 <header>
-  <h1>Living + bucătărie</h1>
+  <h1>Apartament</h1>
   <nav>
     <button id="v0" aria-pressed="true">Ansamblu</button>
     <button id="v1">Plan de sus</button>
@@ -39,6 +39,7 @@ footer span{background:var(--panel);padding:4px 10px;border-radius:8px;display:i
     <button id="v4">Din hol</button>
     <button id="lw" aria-pressed="false">Pereți joși</button>
     <button id="tv" aria-pressed="false">TV pe peretele opus</button>
+    <button id="b2" aria-pressed="false">Pat camera 2 pe lung</button>
   </nav>
 </header>
 <div id="labs"></div>
@@ -176,7 +177,7 @@ fl([[5.8,5.18],[5.8,7.05],[11.24,7.05],[10.16,5.18]],-0.03,grey); // balcon ~1,5
 bx(5.8,11.24,0.02,1.0,7.0,7.05,glassMat);bx(5.8,11.24,1.0,1.04,7.0,7.05,frameMat);
 // obiecte sanitare + dulap încastrat din camera 1 (din plan)
 const RY=Math.atan2(-0.866,0.5),cer=M(0xf4f4f2,{roughness:.3});
-const lb=(x0,x1,y0,y1,h0,h1,mat)=>{const[x,z]=R2G((x0+x1)/2,(y0+y1)/2);box((x1-x0)/PX,h1-h0,(y1-y0)/PX,mat,x,(h0+h1)/2,z,RY)};
+const lb=(x0,x1,y0,y1,h0,h1,mat,p)=>{const[x,z]=R2G((x0+x1)/2,(y0+y1)/2);box((x1-x0)/PX,h1-h0,(y1-y0)/PX,mat,x,(h0+h1)/2,z,RY,p)};
 lb(950,986,1625,1680,0,0.4,cer);lb(946,990,1676,1690,0.4,0.8,cer);
 lb(1018,1166,1583,1645,0,0.56,cer);lb(1016,1062,1508,1575,0,0.85,white);lb(1014,1064,1506,1577,0.85,0.88,cer);lb(1236,1288,1592,1645,0,0.85,cer);
 lb(1180,1225,1112,1395,0,2.2,white);
@@ -214,10 +215,19 @@ bx(3.765,5.135,0.72,0.75,0.02,0.69,oak);
 bx(4.2,4.7,0.44,0.52,0.72,1.22,chm);bx(4.22,4.68,0.6,1.1,1.18,1.25,chm);bx(4.43,4.47,0.5,0.62,1.2,1.24,metal);
 bx(4.18,4.22,0.52,0.7,0.82,1.12,chm);bx(4.68,4.72,0.52,0.7,0.82,1.12,chm);
 bx(4.43,4.47,0.09,0.44,0.95,0.99,metal);bx(4.15,4.75,0.04,0.08,0.95,0.99,metal);bx(4.43,4.47,0.04,0.08,0.67,1.27,metal);
+let gC1,gC2;
 // pat 180 x 210 în camera 1, cu tăblia la perete și fața spre fereastră
 {const fr=M(0x9a9c9e,{roughness:.8}),sh=M(0xf1f0ec,{roughness:.9}),dv=M(0x6d8fa8,{roughness:.95});
  lb(1304,1461,1203,1386,0.05,0.32,fr);lb(1307,1458,1206,1376,0.32,0.54,sh);lb(1304,1461,1376,1386,0,1.05,fr);
- lb(1312,1378,1335,1370,0.54,0.66,sh);lb(1387,1453,1335,1370,0.54,0.66,sh);lb(1303,1462,1202,1310,0.5,0.58,dv);}
+ lb(1312,1378,1335,1370,0.54,0.66,sh);lb(1387,1453,1335,1370,0.54,0.66,sh);lb(1303,1462,1202,1310,0.5,0.58,dv);
+ // pat 140 x 210 în camera 2, cu tăblia pe peretele spre camera 1; ușa camerei și ușa spre balcon rămân libere
+ const dv2=M(0xc98b5a,{roughness:.95});
+ gC1=new THREE.Group();gC2=new THREE.Group();root.add(gC1,gC2);gC2.visible=false;
+ lb(992,1169,1190,1312,0.05,0.32,fr,gC1);lb(995,1159,1193,1309,0.32,0.54,sh,gC1);lb(1159,1169,1190,1312,0,1.05,fr,gC1);
+ lb(1118,1153,1197,1305,0.54,0.66,sh,gC1);lb(991,1090,1189,1313,0.5,0.58,dv2,gC1);
+ // varianta 2: latura lungă lipită de peretele spre camera 1, tăblia spre coridor
+ lb(1047,1169,1160,1343,0.05,0.32,fr,gC2);lb(1050,1166,1163,1333,0.32,0.54,sh,gC2);lb(1047,1169,1333,1343,0,1.05,fr,gC2);
+ lb(1055,1160,1293,1328,0.54,0.66,sh,gC2);lb(1046,1170,1159,1250,0.5,0.58,dv2,gC2);}
 // comodă TV din sticlă neagră
 const glassBlack=M(0x111214,{roughness:.15,metalness:.2});
 const tvMat=M(0x0c0c0d,{roughness:.3}),scr=M(0x1b2027,{roughness:.08,metalness:.3});
@@ -283,6 +293,8 @@ const lw=document.getElementById('lw');
 lw.addEventListener('click',()=>{const on=lw.getAttribute('aria-pressed')!=='true';lw.setAttribute('aria-pressed',on);buildWalls(on?1.0:H)});
 const tvb=document.getElementById('tv');
 tvb.addEventListener('click',()=>{const on=tvb.getAttribute('aria-pressed')!=='true';tvb.setAttribute('aria-pressed',on);gA.visible=!on;gB.visible=on});
+const b2=document.getElementById('b2');
+b2.addEventListener('click',()=>{const on=b2.getAttribute('aria-pressed')!=='true';b2.setAttribute('aria-pressed',on);gC1.visible=!on;gC2.visible=on});
 
 function resize(){const w=innerWidth,h=innerHeight;renderer.setSize(w,h,false);camera.aspect=w/h;camera.fov=w<600?68:55;camera.updateProjectionMatrix()}
 addEventListener('resize',resize);resize();
