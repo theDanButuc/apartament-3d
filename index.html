@@ -1,0 +1,302 @@
+<!doctype html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Living și bucătărie 3D</title>
+<meta name="claude:search" content="Model 3D interactiv al unui spațiu deschis living și bucătărie, construit după planul apartamentului și fotografii. Se poate roti, apropia și vedea din mai multe unghiuri: ansamblu, plan de sus, din living, din bucătărie. Arată ca un mic configurator de interior, cu pereți, ferestre, ușă glisantă spre balcon, insulă de bucătărie și mobilierul existent.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#e9ecea,#15181a);--ink:light-dark(#1b1d1f,#eceeee);--panel:light-dark(rgba(255,255,255,.9),rgba(30,33,36,.9));--line:light-dark(#d3d7d4,#3a3f43);--acc:#2f6f5e}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.4 system-ui,-apple-system,Segoe UI,sans-serif;overflow:hidden}
+#c{position:fixed;inset:0;display:block;width:100%;height:100%;touch-action:none}
+header{position:fixed;top:0;left:0;right:0;z-index:2;padding:calc(env(safe-area-inset-top,0px) + 12px) max(16px,env(safe-area-inset-right,0px)) 8px max(16px,env(safe-area-inset-left,0px));display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;pointer-events:none}
+h1{font-size:20px;margin:0;font-weight:650;line-height:1.1}
+nav{display:flex;flex-wrap:wrap;gap:6px;pointer-events:auto}
+button{font:inherit;font-size:14px;min-height:40px;padding:0 14px;border-radius:999px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer}
+button[aria-pressed=true]{background:var(--acc);color:#fff;border-color:var(--acc)}
+button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+footer{position:fixed;left:0;right:0;bottom:0;z-index:2;padding:8px max(16px,env(safe-area-inset-right,0px)) calc(env(safe-area-inset-bottom,0px) + 10px) max(16px,env(safe-area-inset-left,0px));font-size:13px;pointer-events:none}
+footer span{background:var(--panel);padding:4px 10px;border-radius:8px;display:inline-block}
+.lab{position:fixed;z-index:1;left:0;top:0;font-size:13px;font-weight:600;padding:3px 8px;border-radius:6px;background:var(--panel);pointer-events:none;white-space:nowrap}
+#msg{position:fixed;inset:0;display:grid;place-items:center;font-size:15px}
+</style>
+</head>
+<body>
+
+<div id="msg">Se încarcă modelul 3D…</div>
+<canvas id="c"></canvas>
+<header>
+  <h1>Living + bucătărie</h1>
+  <nav>
+    <button id="v0" aria-pressed="true">Ansamblu</button>
+    <button id="v1">Plan de sus</button>
+    <button id="v2">Din living</button>
+    <button id="v3">Din bucătărie</button>
+    <button id="v4">Din hol</button>
+    <button id="lw" aria-pressed="false">Pereți joși</button>
+    <button id="tv" aria-pressed="false">TV pe peretele opus</button>
+  </nav>
+</header>
+<div id="labs"></div>
+<footer><span>Living + bucătărie după cotele din plan; restul apartamentului (hol, camere, WC, baie) e citit aproximativ din planul fotografiat. Înălțimea 2,55 m e estimată. Trage pentru rotire, ciupește / scroll pentru zoom.</span></footer>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+{
+const H=2.55,T=0.2;
+// conturul interior (X = lungime, de la peretele din capătul living-ului; Z = lățime, de la peretele dinspre casa scării)
+const poly=[[0,1.3],[0,6.4],[5.6,6.4],[5.6,4.98],[10.2,4.98],[10.2,0],[3.75,0],[3.75,1.3]];
+const segs=[
+ {a:0,b:1,op:[]},
+ {a:1,b:2,op:[{s:1.0,e:4.0,y0:0.9,y1:2.25,k:'w'}]},
+ {a:2,b:3,op:[]},
+ {a:3,b:4,op:[{s:0.7,e:3.7,y0:0,y1:2.35,k:'d'}]},
+ {a:4,b:5,op:[{s:3.6,e:4.98,y0:0,y1:2.55,k:'o'}]}, // deschidere fără ușă de la hol până la dulapul de bucătărie; peretele camerei 2 continuă până acolo
+ {a:5,b:6,op:[]},
+ {a:6,b:7,op:[]},
+ {a:7,b:0,op:[]}
+];
+const n=poly.length;
+const inside=(x,z)=>{let c=false;for(let i=0,j=n-1;i<n;j=i++){const[xi,zi]=poly[i],[xj,zj]=poly[j];if((zi>z)!==(zj>z)&&x<(xj-xi)*(z-zi)/(zj-zi)+xi)c=!c}return c};
+let area=0;for(let i=0;i<n;i++){const[a,b]=poly[i],[c,d]=poly[(i+1)%n];area+=a*d-c*b}
+const sg=Math.sign(area);
+// restul apartamentului: pereții sunt citeți din planul rotit cu 30° (coordonate R în pixeli de plan, 87 px = 1 m)
+const PX=87;
+const R2G=(rx,ry)=>{const nx=rx-919.5,ny=ry-993,c=0.8660254,s=0.5;const x=nx*c-ny*s+599.5,y=nx*s+ny*c+800;return[(y-63)/PX,(x-217)/PX]};
+const xw=[
+ [1030,1099,1545,1099,0.25,[{s:1080,e:1165,y1:2.2,k:'d'},{s:1255,e:1440,y0:0.9,y1:2.2,k:'w'}]], // fațada: ușă balcon camera 2, fereastră camera 1
+ [1540,1097,1540,1395,0.2,[]],
+ [1285,1388,1550,1388,0.2,[]],
+ [1175,1110,1175,1400,0.12,[]], // camera 2 / camera 1
+ [882,1400,1292,1400,0.12,[{s:1040,e:1115,k:'o'},{s:1220,e:1280,k:'o'}]], // coridor: uși camera 2 și camera 1
+ [767,1254,882,1405,0.15,[]], // hol / camera 2: ajunge până la colțul dulapului înalt de bucătărie
+ [1292,1380,1292,1700,0.2,[]],
+ [925,1502,1292,1502,0.1,[{s:935,e:1005,k:'o'},{s:1100,e:1180,k:'o'}]], // coridor: uși WC și baie
+ [925,1490,925,1700,0.15,[]],
+ [1012,1502,1012,1690,0.1,[]],
+ [1012,1670,1292,1670,0.5,[]],
+ [925,1694,1012,1694,0.2,[]],
+ [690,1497,925,1497,0.2,[]],
+ [682,1315,690,1497,0.2,[{s:1400,e:1485,y1:2.1,k:'o'}]] // ușa de intrare
+].map(([a,b,c2,d,t,op])=>{const st=b===d?a:b;return{p:R2G(a,b),q:R2G(c2,d),t,op:op.map(o=>({s:(o.s-st)/PX,e:(o.e-st)/PX,y0:o.y0||0,y1:o.y1||2.05,k:o.k}))}});
+const convex=i=>{const p=poly[(i-1+n)%n],c=poly[i],q=poly[(i+1)%n];return Math.sign((c[0]-p[0])*(q[1]-c[1])-(c[1]-p[1])*(q[0]-c[0]))===sg};
+
+const cv=document.getElementById('c');
+const renderer=new THREE.WebGLRenderer({canvas:cv,antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+const scene=new THREE.Scene();
+const root=new THREE.Group();root.scale.z=-1;scene.add(root); // orientare corectă (nu în oglindă)
+const setBg=()=>{scene.background=new THREE.Color(getComputedStyle(document.body).backgroundColor)};setBg();
+try{matchMedia('(prefers-color-scheme: dark)').addEventListener('change',setBg)}catch(e){}
+new MutationObserver(setBg).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+
+const camera=new THREE.PerspectiveCamera(55,1,0.05,200);
+const controls=new THREE.OrbitControls(camera,cv);
+controls.enableDamping=true;controls.maxPolarAngle=Math.PI*0.495;
+
+scene.add(new THREE.HemisphereLight(0xffffff,0xb8b4ac,0.75));
+const sun=new THREE.DirectionalLight(0xfff6e8,0.55);
+sun.position.set(5,12,-18);sun.target.position.set(8,0,-4);scene.add(sun,sun.target);
+sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);
+Object.assign(sun.shadow.camera,{left:-13,right:13,top:13,bottom:-13,near:1,far:50});sun.shadow.bias=-0.0005;
+const fill=new THREE.DirectionalLight(0xffffff,0.25);fill.position.set(-6,7,4);scene.add(fill);
+
+const M=(c,o={})=>new THREE.MeshStandardMaterial(Object.assign({color:c,roughness:.85},o));
+const wallMat=M(0xf6f6f3,{roughness:.95}),frameMat=M(0x3a3d40,{roughness:.5}),
+ glassMat=M(0xa9cbe0,{transparent:true,opacity:.25,roughness:.05}),
+ white=M(0xd9dad6,{roughness:.45}),black=M(0x1e1f21,{roughness:.25}),
+ steel=M(0xb9bcbf,{metalness:.6,roughness:.35}),wood=M(0xcfae82),curtain=M(0xbdb09c),grey=M(0x9d9f9f);
+
+function box(w,h,d,mat,x,y,z,ry=0,parent=root){const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);m.position.set(x,y,z);m.rotation.y=ry;m.castShadow=mat!==glassMat;m.receiveShadow=true;parent.add(m);return m}
+const bx=(x0,x1,y0,y1,z0,z1,mat,p)=>box(x1-x0,y1-y0,z1-z0,mat,(x0+x1)/2,(y0+y1)/2,(z0+z1)/2,0,p);
+
+// podea cu gresie 60x30
+const tc=document.createElement('canvas');tc.width=tc.height=512;const g=tc.getContext('2d');
+g.fillStyle='#c7c8c5';g.fillRect(0,0,512,512);
+for(let i=0;i<4000;i++){g.fillStyle=`rgba(${Math.random()<.5?255:120},${Math.random()<.5?255:120},${Math.random()<.5?250:118},.05)`;g.fillRect(Math.random()*512,Math.random()*512,3+Math.random()*10,2+Math.random()*6)}
+g.strokeStyle='#a6a8a5';g.lineWidth=3;
+for(let r=0;r<4;r++){const y=r*128;g.beginPath();g.moveTo(0,y);g.lineTo(512,y);g.stroke();const off=r%2?128:0;for(let x=off;x<=512+256;x+=256){g.beginPath();g.moveTo(x%512||(x?512:0),y);g.lineTo(x%512||(x?512:0),y+128);g.stroke()}}
+const tex=new THREE.CanvasTexture(tc);tex.wrapS=tex.wrapT=THREE.RepeatWrapping;tex.repeat.set(1/1.2,1/1.2);tex.anisotropy=8;
+const shape=new THREE.Shape(poly.map(([x,z])=>new THREE.Vector2(x,-z)));
+const floor=new THREE.Mesh(new THREE.ShapeGeometry(shape),new THREE.MeshStandardMaterial({map:tex,roughness:.6}));
+floor.rotation.x=-Math.PI/2;floor.receiveShadow=true;root.add(floor);
+const fl=(pts,y=0,mat=floor.material)=>{const s=new THREE.Shape(pts.map(([x,z])=>new THREE.Vector2(x,-z)));const m=new THREE.Mesh(new THREE.ShapeGeometry(s),mat);m.rotation.x=-Math.PI/2;m.position.y=y;m.receiveShadow=true;root.add(m);return m};
+const L2=a=>a.map(([x,y])=>R2G(x,y));
+fl(L2([[664,1315],[767,1254],[882,1400],[1292,1400],[1292,1502],[925,1502],[925,1497],[688,1497]])); // hol + coridor
+fl(L2([[767,1254],[1032,1110],[1175,1110],[1175,1400],[882,1400]])); // camera 2
+fl(L2([[1175,1110],[1540,1110],[1540,1388],[1285,1388],[1285,1400],[1175,1400]])); // camera 1
+fl(L2([[925,1502],[1012,1502],[1012,1690],[925,1690]])); // WC
+fl(L2([[1012,1502],[1292,1502],[1292,1648],[1012,1648]])); // baie
+const base=new THREE.Mesh(new THREE.PlaneGeometry(30,30),M(0xd8dad8,{roughness:1}));base.rotation.x=-Math.PI/2;base.position.set(8,-0.07,4);base.receiveShadow=true;root.add(base);
+
+// pereți
+const walls=new THREE.Group();root.add(walls);
+function buildWalls(h){
+ while(walls.children.length){const c=walls.children.pop();c.geometry.dispose()}
+ for(const s of segs){
+  const[x1,z1]=poly[s.a],[x2,z2]=poly[s.b],dx=x2-x1,dz=z2-z1,L=Math.hypot(dx,dz),ux=dx/L,uz=dz/L;
+  let nx=-uz,nz=ux;if(inside((x1+x2)/2+nx*.3,(z1+z2)/2+nz*.3)){nx=-nx;nz=-nz}
+  const ry=Math.atan2(-dz,dx);
+  const piece=(s0,s1,y0,y1,mat=wallMat,th=T,off=T/2)=>{y1=Math.min(y1,h);if(y1-y0<0.01||s1-s0<0.01)return;const m=(s0+s1)/2;box(s1-s0,y1-y0,th,mat,x1+ux*m+nx*off,(y0+y1)/2,z1+uz*m+nz*off,ry,walls)};
+  let cur=convex(s.a)?-T:0;
+  for(const o of s.op){
+   piece(cur,o.s,0,h);piece(o.s,o.e,0,o.y0);piece(o.s,o.e,o.y1,h);
+   if(o.k!=='o'&&h>o.y0+0.15){
+    const top=Math.min(o.y1,h);
+    piece(o.s,o.e,o.y0,top,glassMat,0.02,T*0.6);
+    piece(o.s,o.s+0.07,o.y0,top,frameMat,0.1,T*0.6);piece(o.e-0.07,o.e,o.y0,top,frameMat,0.1,T*0.6);
+    const mid=(o.s+o.e)/2;piece(mid-0.04,mid+0.04,o.y0,top,frameMat,0.12,T*0.6);
+    piece(o.s,o.e,o.y0,o.y0+0.06,frameMat,0.1,T*0.6);if(o.y1<=h)piece(o.s,o.e,o.y1-0.07,o.y1,frameMat,0.1,T*0.6);
+   }
+   cur=o.e;
+  }
+  piece(cur,L+(convex(s.b)?T:0),0,h);
+ }
+ for(const w of xw){const[x1,z1]=w.p,[x2,z2]=w.q,dx=x2-x1,dz=z2-z1,L=Math.hypot(dx,dz),ux=dx/L,uz=dz/L,ry=Math.atan2(-dz,dx);
+  const pc=(s0,s1,y0,y1,mat=wallMat,th=w.t)=>{y1=Math.min(y1,h);if(y1-y0<0.01||s1-s0<0.01)return;const m=(s0+s1)/2;box(s1-s0,y1-y0,th,mat,x1+ux*m,(y0+y1)/2,z1+uz*m,ry,walls)};
+  let cur=-w.t/2;
+  for(const o of w.op){pc(cur,o.s,0,h);pc(o.s,o.e,o.y1,h);
+   if(o.k!=='o'){pc(o.s,o.e,0,o.y0);if(h>o.y0+0.15){const top=Math.min(o.y1,h);pc(o.s,o.e,o.y0,top,glassMat,0.02);pc(o.s,o.s+0.07,o.y0,top,frameMat,0.1);pc(o.e-0.07,o.e,o.y0,top,frameMat,0.1);pc(o.s,o.e,o.y0,o.y0+0.06,frameMat,0.1);if(o.y1<=h)pc(o.s,o.e,o.y1-0.07,o.y1,frameMat,0.1)}}
+   cur=o.e}
+  pc(cur,L+w.t/2,0,h)}
+ bx(5.15,5.75,0,Math.min(h,H),0,0.4,wallMat,walls);
+ bx(5.6,5.8,0,Math.min(h,H),6.4,7.05,wallMat,walls); // peretele lateral al balconului // stâlp: la 1,40 m după retragerea peretelui
+}
+buildWalls(H);
+
+// balcon
+// balconul se întinde până la fațadă și are ușă și din camera 2
+fl([[5.8,5.18],[5.8,7.05],[11.24,7.05],[10.16,5.18]],-0.03,grey); // balcon ~1,50 m lățime utilă, ca în plan
+bx(5.8,11.24,0.02,1.0,7.0,7.05,glassMat);bx(5.8,11.24,1.0,1.04,7.0,7.05,frameMat);
+// obiecte sanitare + dulap încastrat din camera 1 (din plan)
+const RY=Math.atan2(-0.866,0.5),cer=M(0xf4f4f2,{roughness:.3});
+const lb=(x0,x1,y0,y1,h0,h1,mat)=>{const[x,z]=R2G((x0+x1)/2,(y0+y1)/2);box((x1-x0)/PX,h1-h0,(y1-y0)/PX,mat,x,(h0+h1)/2,z,RY)};
+lb(950,986,1625,1680,0,0.4,cer);lb(946,990,1676,1690,0.4,0.8,cer);
+lb(1018,1166,1583,1645,0,0.56,cer);lb(1016,1062,1508,1575,0,0.85,white);lb(1014,1064,1506,1577,0.85,0.88,cer);lb(1236,1288,1592,1645,0,0.85,cer);
+lb(1180,1225,1112,1395,0,2.2,white);
+
+// bucătărie pe peretele din capăt (X 9.6-10.2)
+const col=(z0,z1,h)=>bx(9.6,10.2,0,h,z0+0.003,z1-0.003,white);
+col(4.38,4.98,2.2);col(3.78,4.38,2.2);col(1.98,2.58,2.2);col(1.38,1.98,2.2);
+bx(9.6,10.2,0,0.88,2.58,3.78,white);bx(9.58,10.2,0.88,0.92,2.58,3.78,black);
+bx(9.66,10.1,0.92,0.93,2.9,3.5,black); // plită
+bx(9.85,10.2,1.5,2.2,2.6,3.76,white);
+bx(9.595,9.6,1.0,1.6,2.03,2.53,black);bx(9.595,9.6,1.65,2.0,2.03,2.53,black); // cuptor + microunde
+
+// insulă cu chiuvetă și prelungire
+// corp alb cu 3 uși spre bucătărie, plintă retrasă, mâner îngropat sub blat
+bx(7.45,8.55,0.1,0.89,1.9,3.9,white);bx(7.52,8.48,0,0.1,1.96,3.84,M(0xbdbdb9));
+[2.567,3.233].forEach(z=>bx(8.55,8.556,0.1,0.82,z-0.004,z+0.004,M(0xb3b3af)));
+bx(8.55,8.57,0.82,0.845,1.92,3.88,M(0xbfc1c2,{metalness:.5,roughness:.3}));
+// blat negru lucios: peste insulă + prelungire fără picioare spre living, până în dreptul capătului ușii glisante
+bx(7.4,8.6,0.89,0.92,1.85,3.95,black);
+bx(6.35,7.4,0.89,0.92,2.2,3.95,black);
+// chiuvetă neagră spre partea cu balconul + baterie neagră în spate
+bx(8.08,8.5,0.885,0.925,3.08,3.62,M(0x0b0b0c,{roughness:.6}));
+bx(7.86,7.9,0.92,1.34,3.33,3.37,black);bx(7.86,8.12,1.31,1.34,3.33,3.37,black);bx(8.09,8.12,1.2,1.34,3.33,3.37,black);
+
+
+// mobilier existent
+bx(6.0,7.9,0,0.04,0,0.4,white);bx(6.0,7.9,0.76,0.8,0,0.4,white);
+[6.0,6.62,7.26,7.86].forEach(x=>bx(x,x+0.04,0,0.8,0,0.4,white));
+bx(6.0,7.9,0.38,0.41,0,0.38,white);bx(6.64,7.24,0.05,0.75,0.37,0.4,white);
+bx(7.9,8.4,0,2.0,0,0.4,white);bx(7.98,8.32,0.95,1.25,0.4,0.41,wood);
+// birou 137 x 67 cm între colțul peretelui și stâlp + scaun de birou
+const oak=M(0xb89a72,{roughness:.6}),metal=M(0x2b2c2e,{roughness:.4,metalness:.4}),chm=M(0x333538,{roughness:.85});
+bx(3.765,5.135,0.72,0.75,0.02,0.69,oak);
+[[3.8,0.06],[5.06,0.06],[3.8,0.61],[5.06,0.61]].forEach(([x,z])=>bx(x,x+0.04,0,0.72,z,z+0.04,metal));
+bx(4.2,4.7,0.44,0.52,0.72,1.22,chm);bx(4.22,4.68,0.6,1.1,1.18,1.25,chm);bx(4.43,4.47,0.5,0.62,1.2,1.24,metal);
+bx(4.18,4.22,0.52,0.7,0.82,1.12,chm);bx(4.68,4.72,0.52,0.7,0.82,1.12,chm);
+bx(4.43,4.47,0.09,0.44,0.95,0.99,metal);bx(4.15,4.75,0.04,0.08,0.95,0.99,metal);bx(4.43,4.47,0.04,0.08,0.67,1.27,metal);
+// pat 180 x 210 în camera 1, cu tăblia la perete și fața spre fereastră
+{const fr=M(0x9a9c9e,{roughness:.8}),sh=M(0xf1f0ec,{roughness:.9}),dv=M(0x6d8fa8,{roughness:.95});
+ lb(1304,1461,1203,1386,0.05,0.32,fr);lb(1307,1458,1206,1376,0.32,0.54,sh);lb(1304,1461,1376,1386,0,1.05,fr);
+ lb(1312,1378,1335,1370,0.54,0.66,sh);lb(1387,1453,1335,1370,0.54,0.66,sh);lb(1303,1462,1202,1310,0.5,0.58,dv);}
+// comodă TV din sticlă neagră
+const glassBlack=M(0x111214,{roughness:.15,metalness:.2});
+const tvMat=M(0x0c0c0d,{roughness:.3}),scr=M(0x1b2027,{roughness:.08,metalness:.3});
+function stand(x0,x1,z0,z1,p){[0.12,0.32,0.52].forEach(y=>bx(x0,x1,y,y+0.02,z0,z1,glassBlack,p));const lx=x1-x0>z1-z0,A=lx?[x0+0.02,(x0+x1)/2,x1-0.02]:[z0+0.02,(z0+z1)/2,z1-0.02],B=lx?[z0+0.02,z1-0.02]:[x0+0.02,x1-0.02];A.forEach(a=>B.forEach(b=>{const x=lx?a:b,z=lx?b:a;bx(x-0.02,x+0.02,0,0.54,z-0.02,z+0.02,steel,p)}))}
+// canapea 210 x 100; face = direcția în care privește șezând
+function sofa(x0,x1,z0,z1,face,c,p){const mt=M(c,{roughness:.95}),ax=face[1]==='z',len=ax?x1-x0:z1-z0,dep=ax?z1-z0:x1-x0;
+ const put=(a0,a1,d0,d1,y0,y1)=>{let X0,X1,Z0,Z1;
+  if(ax){X0=x0+a0;X1=x0+a1;if(face==='-z'){Z0=z1-d1;Z1=z1-d0}else{Z0=z0+d0;Z1=z0+d1}}
+  else{Z0=z0+a0;Z1=z0+a1;if(face==='-x'){X0=x1-d1;X1=x1-d0}else{X0=x0+d0;X1=x0+d1}}
+  bx(X0,X1,y0,y1,Z0,Z1,mt,p)};
+ put(0,len,0,dep,0.06,0.42);put(0,len,0,0.24,0.42,0.86);put(0,0.2,0.24,dep,0.42,0.64);put(len-0.2,len,0.24,dep,0.42,0.64);
+ put(0.2,len/2-0.006,0.24,dep-0.02,0.42,0.54);put(len/2+0.006,len-0.2,0.24,dep-0.02,0.42,0.54)}
+// covor colorat
+const rc=document.createElement('canvas');rc.width=256;rc.height=384;const rg=rc.getContext('2d');
+rg.fillStyle='#f1e4cc';rg.fillRect(0,0,256,384);rg.fillStyle='#c8492f';rg.fillRect(10,10,236,364);rg.fillStyle='#f1e4cc';rg.fillRect(22,22,212,340);
+const rcol=['#e5a92f','#2f8a84','#e1849c','#3a58a2','#c8492f','#7fb069'];
+for(let i=0;i<10;i++){rg.fillStyle=rcol[i%6];rg.fillRect(30,30+i*32.4,196,26)}
+for(let i=0;i<10;i++){rg.fillStyle='#f1e4cc';for(let k=0;k<6;k++){rg.beginPath();const cx=46+k*33,cy=43+i*32.4;rg.moveTo(cx,cy-8);rg.lineTo(cx+8,cy);rg.lineTo(cx,cy+8);rg.lineTo(cx-8,cy);rg.fill()}}
+const rugTex=new THREE.CanvasTexture(rc);
+function rug(x0,x1,z0,z1,p){const m=new THREE.Mesh(new THREE.PlaneGeometry(x1-x0,z1-z0),new THREE.MeshStandardMaterial({map:rugTex,roughness:1}));m.rotation.x=-Math.PI/2;m.position.set((x0+x1)/2,0.008,(z0+z1)/2);m.receiveShadow=true;p.add(m)}
+const gA=new THREE.Group(),gB=new THREE.Group();root.add(gA,gB);
+// varianta A: TV pe comoda neagră, lângă peretele dinspre scară
+stand(1.4,3.0,1.32,1.79,gA);
+// TV 65" (1,44 x 0,81 m) pe picioareșe
+bx(1.481,2.919,0.70,1.509,1.545,1.57,tvMat,gA);bx(1.5,2.9,0.718,1.491,1.57,1.572,scr,gA);bx(1.56,1.6,0.54,0.72,1.46,1.6,tvMat,gA);bx(2.8,2.84,0.54,0.72,1.46,1.6,tvMat,gA);
+sofa(1.15,3.25,5.35,6.35,'-z',0x2a2b2d,gA); // canapeaua neagră sub fereastră
+rug(1.2,3.4,2.2,5.2,gA);
+sofa(0.05,1.05,2.8,4.9,'+x',0x8b8e91,gA); // centrată pe peretele din capătul living-ului (Z 1,3 - 6,4)
+// varianta B: TV pe peretele opus bucătăriei, comoda sub el
+stand(0.02,0.49,3.05,4.65,gB);
+bx(0.02,0.045,1.0,1.809,3.1305,4.5695,tvMat,gB);bx(0.045,0.047,1.018,1.791,3.15,4.55,scr,gB);
+sofa(3.0,4.0,2.8,4.9,'-x',0x8b8e91,gB);
+sofa(0.9,3.0,5.3,6.3,'-z',0x2a2b2d,gB); // canapeaua neagră sub fereastră
+rug(0.7,2.9,2.6,5.1,gB);
+gB.visible=false;
+// calorifer + draperii
+bx(5.52,5.6,0.15,1.05,5.15,5.75,M(0xf3f3f0,{roughness:.5})); // calorifer pe peretele retras dinspre balcon
+[0.3,0.5,0.7,0.9].forEach(y=>bx(5.515,5.52,y,y+0.01,5.17,5.73,M(0xd6d6d2)));
+bx(6.15,6.6,0.02,2.35,4.84,4.92,curtain);bx(0.6,0.98,0.02,2.3,6.3,6.38,curtain);
+
+// etichete
+const labs=[['Living',2.0,0.1,2.8],['Bucătărie',8.9,0.1,3.2],['Balcon',7.8,0.1,5.9],...[['Hol',790,1430],['Camera 2',1030,1270],['Camera 1',1370,1250],['WC',968,1580],['Baie',1150,1560]].map(([t,a,b])=>{const[x,z]=R2G(a,b);return[t,x,0.1,z]})];
+const lc=document.getElementById('labs');
+const els=labs.map(l=>{const d=document.createElement('div');d.className='lab';d.textContent=l[0];lc.appendChild(d);return d});
+const v=new THREE.Vector3();
+
+// vederi
+const views=[
+ {p:[-4,17,-17],t:[7.8,0,-3.8]},
+ {p:[7.8,23,-3.85],t:[7.8,0,-3.8]},
+ {p:[3.4,1.6,-4.4],t:[10,1.0,-2.4]},
+ {p:[10.0,1.6,-0.45],t:[4.5,0.7,-3.9]},
+ (()=>{const a=R2G(770,1452),b=R2G(1285,1452);return{p:[a[0],1.6,-a[1]],t:[b[0],1.0,-b[1]]}})()
+];
+let anim=null;
+function go(i){
+ const v=views[i];anim={t0:performance.now(),p0:camera.position.clone(),t0v:controls.target.clone(),p1:new THREE.Vector3(...v.p),t1:new THREE.Vector3(...v.t)};
+ views.forEach((_,k)=>document.getElementById('v'+k).setAttribute('aria-pressed',k===i));
+}
+views.forEach((_,k)=>document.getElementById('v'+k).addEventListener('click',()=>go(k)));
+camera.position.set(...views[0].p);controls.target.set(...views[0].t);
+const lw=document.getElementById('lw');
+lw.addEventListener('click',()=>{const on=lw.getAttribute('aria-pressed')!=='true';lw.setAttribute('aria-pressed',on);buildWalls(on?1.0:H)});
+const tvb=document.getElementById('tv');
+tvb.addEventListener('click',()=>{const on=tvb.getAttribute('aria-pressed')!=='true';tvb.setAttribute('aria-pressed',on);gA.visible=!on;gB.visible=on});
+
+function resize(){const w=innerWidth,h=innerHeight;renderer.setSize(w,h,false);camera.aspect=w/h;camera.fov=w<600?68:55;camera.updateProjectionMatrix()}
+addEventListener('resize',resize);resize();
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+function loop(now){
+ if(anim){let k=reduce?1:Math.min(1,(now-anim.t0)/900);const e=k<.5?2*k*k:1-((-2*k+2)**2)/2;
+  camera.position.lerpVectors(anim.p0,anim.p1,e);controls.target.lerpVectors(anim.t0v,anim.t1,e);if(k>=1)anim=null}
+ controls.update();renderer.render(scene,camera);
+ labs.forEach((l,i)=>{v.set(l[1],l[2],-l[3]).project(camera);const el=els[i];if(v.z>1||Math.abs(v.x)>1.1||Math.abs(v.y)>1.1){el.hidden=true;return}el.hidden=false;el.style.transform=`translate(${(v.x+1)/2*innerWidth}px,${(1-v.y)/2*innerHeight}px) translate(-50%,-50%)`});
+ requestAnimationFrame(loop);
+}
+document.getElementById('msg').hidden=true;
+requestAnimationFrame(loop);
+}
+</script>
+</body>
+</html>
